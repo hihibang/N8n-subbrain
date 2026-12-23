@@ -1,0 +1,719 @@
+{
+  "name": "팀_서브브레인_자동정리_최종수정본",
+  "nodes": [
+    {
+      "parameters": {
+        "method": "DELETE",
+        "url": "=https://www.googleapis.com/drive/v3/files/{{ $json.driveFileId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {}
+      },
+      "id": "e2ee719a-cb04-4590-86c7-29f1f368cd0d",
+      "name": "공유파일_삭제",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -48,
+        16
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "eEGflpGjBcp3nwuI",
+          "name": "Google Drive account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst path = require('path');\n\nconst logDir = '/subbrain/99_처리기록';\nif (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true });\n\nconst delItems = $('If_삭제여부').all().filter((x) => x.json?.action === 'DELETE_SHARED');\nconst delResults = $input.all();\nconst byMd = new Map();\n\nfor (let i = 0; i < delItems.length; i++) {\n  const meta = delItems[i].json;\n  const res = delResults[i]?.json || {};\n  const failed = Boolean(res.error) && !String(res.error.message || '').includes('404');\n  if (!byMd.has(meta.mdPath)) {\n    byMd.set(meta.mdPath, { mdName: meta.mdName, deleted: 0, failed: [] });\n  }\n  const entry = byMd.get(meta.mdPath);\n  if (failed) {\n    entry.failed.push(`${meta.driveFileId}:${res.error?.message || 'err'}`);\n  } else {\n    entry.deleted++;\n  }\n}\n\nconst nowDate = new Date();\nconst now = nowDate.toISOString();\nconst dateStr = now.slice(0, 10);\nconst kstNow = new Date(nowDate.getTime() + 9 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 16);\n\nfor (const [mdPath, info] of byMd.entries()) {\n  if (!fs.existsSync(mdPath)) continue;\n\n  if (info.failed.length > 0) {\n    const errLogPath = path.join(logDir, `${dateStr}_팀공유삭제_ERROR.csv`);\n    const csvLine = `${now},\"${info.mdName}\",UNSHARE,ERROR,\"삭제 실패: ${info.failed.join(' | ')}\"\\n`;\n    if (!fs.existsSync(errLogPath)) {\n      fs.writeFileSync(errLogPath, `\\uFEFFtimestamp,filename,action,status,detail\\n${csvLine}`, 'utf8');\n    } else {\n      fs.appendFileSync(errLogPath, csvLine, 'utf8');\n    }\n    continue;\n  }\n\n  let content = fs.readFileSync(mdPath, 'utf8');\n  content = content\n    .replace(/- \\[[xX]\\] 공유함 파일 삭제(?:\\s*\\(개인 폴더 파일은 유지\\))?/g, '- [ ] 공유함 파일 삭제 (개인 폴더 파일은 유지)')\n    .replace(/- \\[[xX]\\] 팀 서브브레인\\(Google Drive\\) 공유 승인/g, '- [ ] 팀 서브브레인(Google Drive) 공유 승인')\n    .replace(/- \\[[xX]\\] 외부 담당자 공유함 배포 승인/g, '- [ ] 외부 담당자 공유함 배포 승인')\n    .replace(/- \\[[xX]\\] 긴급!! > 5분이내로 곧바로 올라갑니다\\(6시 ~ 20시 구간\\)/g, '- [ ] 긴급!! > 5분이내로 곧바로 올라갑니다(6시 ~ 20시 구간)')\n    .replace(/^shared_drive_files:.*$/m, \"shared_drive_files: '[]'\")\n    .replace(/^- \\*\\*공유 상태:\\*\\*.*$/m, `- **공유 상태:** 미공유 (공유함 삭제 완료: ${kstNow} KST — 재공유 가능)`);\n  fs.writeFileSync(mdPath, content, 'utf8');\n\n  const okLogPath = path.join(logDir, `${dateStr}_팀공유삭제_SUCCESS.csv`);\n  const csvLine = `${now},\"${info.mdName}\",UNSHARE,SUCCESS,\"공유드라이브 삭제 ${info.deleted}건 (개인로컬파일 미삭제, 체크박스 초기화)\"\\n`;\n  if (!fs.existsSync(okLogPath)) {\n    fs.writeFileSync(okLogPath, `\\uFEFFtimestamp,filename,action,status,detail\\n${csvLine}`, 'utf8');\n  } else {\n    fs.appendFileSync(okLogPath, csvLine, 'utf8');\n  }\n}\n\nreturn [];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        144,
+        16
+      ],
+      "id": "ba455558-b5ad-40ac-95ea-81b0b3684d33",
+      "name": "공유삭제_완료_정리"
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/drive/v3/about",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "user(displayName,emailAddress)"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ea6f9bd8-bc5f-4285-a012-09ef9e3037bb",
+      "name": "업로더_계정_조회",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -48,
+        224
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "eEGflpGjBcp3nwuI",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst path = require('path');\nconst crypto = require('crypto');\n\nconst summaryDir = '/subbrain/01_AI정리결과';\nconst logDir = '/subbrain/99_처리기록';\n\nif (!fs.existsSync(summaryDir)) return [];\nif (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true });\n\nlet triggeredByUrgentWatch = false;\ntry {\n  const prevNodeName = $input.context?.previousNode?.name || '';\n  if (prevNodeName === '긴급 확인') {\n    triggeredByUrgentWatch = true;\n  } else if (prevNodeName === '정기 동기화') {\n    triggeredByUrgentWatch = false;\n  } else {\n    triggeredByUrgentWatch =\n      Boolean($('긴급 확인1')?.all()?.length) &&\n      !Boolean($('정기 동기화1')?.all()?.length);\n  }\n} catch (e) {\n  triggeredByUrgentWatch = false;\n}\n\nconst deployedKeys = new Set();\nconst logFiles = fs\n  .readdirSync(logDir)\n  .filter((f) => f.includes('_팀공유배포_SUCCESS.csv'));\n\nfor (const lf of logFiles) {\n  const txt = fs.readFileSync(path.join(logDir, lf), 'utf8');\n  const lines = txt.split('\\n').slice(1);\n  for (const line of lines) {\n    const cols = line.split(',');\n    if (cols[2]) deployedKeys.add(cols[2].trim());\n  }\n}\n\nconst mdFiles = fs.readdirSync(summaryDir).filter((f) => f.endsWith('.md'));\nconst targets = [];\n\nfor (const mdName of mdFiles) {\n  const mdPath = path.join(summaryDir, mdName);\n  let content = fs.readFileSync(mdPath, 'utf8');\n\n  const origMatch = content.match(/archived_original_path:\\s*\"([^\"]+)\"/);\n  const sourceMatch = content.match(/source_file:\\s*\"([^\"]+)\"/);\n  const topicMatch = content.match(/topic:\\s*\"([^\"]+)\"/);\n  const titleMatch = content.match(/ai_summary_title:\\s*\"([^\"]+)\"/);\n  const emailMatch = content.match(/(?:provider_email|uploader_email|author_email):\\s*\"([^\"]+)\"/);\n\n  const originalPath = origMatch ? origMatch[1] : '';\n  const sourceFile = sourceMatch ? sourceMatch[1] : mdName.replace(/\\.md$/, '');\n  const topic = topicMatch ? topicMatch[1] : '70_기타';\n  const summaryTitle = titleMatch ? titleMatch[1] : mdName.replace(/\\.md$/, '');\n  const providerEmail = emailMatch ? emailMatch[1].trim() : '';\n\n  // [공유함 파일 삭제 체크박스 처리]\n  // 실제 Google Drive 삭제는 다음 '공유파일_삭제' HTTP Request 노드(OAuth 크레덴셜 사용)에서 수행\n  const unshareChecked = /- \\[[xX]\\] 공유함 파일 삭제(?:\\s*\\(개인 폴더 파일은 유지\\))?/.test(content);\n  if (unshareChecked) {\n    const match = content.match(/^shared_drive_files:\\s*['\"]?(\\[[\\s\\S]*?\\])['\"]?\\s*$/m);\n    let driveEntries = [];\n    if (match) {\n      try {\n        driveEntries = JSON.parse(match[1]);\n      } catch (e) {\n        driveEntries = [];\n      }\n    }\n\n    if (driveEntries.length === 0) {\n      const now = new Date().toISOString();\n      const dateStr = now.slice(0, 10);\n      const unshareLogPath = path.join(logDir, `${dateStr}_팀공유삭제_ERROR.csv`);\n      const csvLine = `${now},\"${mdName}\",UNSHARE,ERROR,\"shared_drive_files가 비어있어 삭제할 Drive 파일 ID가 없음\"\\n`;\n      if (!fs.existsSync(unshareLogPath)) {\n        fs.writeFileSync(unshareLogPath, `\\uFEFFtimestamp,filename,action,status,detail\\n${csvLine}`, 'utf8');\n      } else {\n        fs.appendFileSync(unshareLogPath, csvLine, 'utf8');\n      }\n      continue;\n    }\n\n    for (const entry of driveEntries) {\n      const fileId = entry.driveFileId || entry.id;\n      if (!fileId) continue;\n      targets.push({\n        json: {\n          action: 'DELETE_SHARED',\n          mdName,\n          mdPath,\n          driveFileId: fileId,\n          targetFolder: entry.target || '',\n          sharedFileName: entry.fileName || '',\n          totalEntries: driveEntries.length,\n        },\n      });\n    }\n    continue;\n  }\n\n  const teamApproved = /- \\[[xX]\\] 팀 서브브레인\\(Google Drive\\) 공유 승인/.test(content);\n  const externalApproved = /- \\[[xX]\\] 외부 담당자 공유함 배포 승인/.test(content);\n  const docUrgentChecked =\n    /- \\[[xX]\\] 긴급!! > 5분이내로 곧바로 올라갑니다\\(6시 ~ 20시 구간\\)/.test(content);\n\n  if (!teamApproved && !docUrgentChecked) continue;\n  if (triggeredByUrgentWatch && !docUrgentChecked) continue;\n\n  const isUrgent = Boolean(docUrgentChecked);\n  const syncMode = isUrgent ? 'URGENT' : 'SCHEDULED';\n  const shareLevel = externalApproved ? 'TEAM+EXTERNAL' : 'TEAM';\n\n  \n// 시스템이 자동으로 변경하는 공유 정보는 해시 계산에서 제외\nconst normalizedContent = content\n  .replace(/\\r\\n/g, '\\n')\n  .replace(/^shared_drive_files:[^\\n]*(?:\\n|$)/gm, '')\n  .replace(/^- \\*\\*공유 상태:\\*\\*[^\\n]*(?:\\n|$)/gm, '')\n  .trim();\n\n// 실제 문서 내용 및 공유 승인 상태 기준 해시 생성\nconst stateHash = crypto\n  .createHash('sha256')\n  .update(\n    `${mdName}|${shareLevel}|${syncMode}|${providerEmail}|${normalizedContent}`\n  )\n  .digest('hex')\n  .slice(0, 16);\n\n// 기존 공유 파일 정보 확인\nlet sharedEntries = [];\n\nconst sharedMatch = content.match(\n  /^shared_drive_files:[ \\t]*['\"]?(\\[[^\\r\\n]*\\])['\"]?[ \\t]*$/m\n);\n\nif (sharedMatch) {\n  try {\n    const parsed = JSON.parse(sharedMatch[1]);\n    sharedEntries = Array.isArray(parsed) ? parsed : [];\n  } catch (e) {\n    sharedEntries = [];\n  }\n}\n\n// 현재 승인 상태에 필요한 공유 대상\nconst expectedTargets = ['01_팀공유_AI정리결과'];\n\nif (originalPath && fs.existsSync(originalPath)) {\n  expectedTargets.push(\n    '00_팀공유_수집함',\n    `02_팀공유_주제별자료/${topic}`\n  );\n\n  if (externalApproved) {\n    expectedTargets.push('03_외부담당자_공유함');\n  }\n}\n\n// 동일한 상태로 모든 대상에 배포 완료된 경우 건너뛰기\nconst alreadyShared = expectedTargets.every(target =>\n  sharedEntries.some(entry =>\n    entry.target === target &&\n    Boolean(entry.driveFileId) &&\n    entry.stateHash === stateHash\n  )\n);\n\nif (alreadyShared) continue;\n\n\n  targets.push({\n    json: {\n      action: 'UPLOAD_SHARED',\n      mdName,\n      mdPath,\n      sourceFile,\n      summaryTitle,\n      providerEmail,\n      originalPath,\n      originalExists: originalPath ? fs.existsSync(originalPath) : false,\n      topic,\n      teamApproved: Boolean(teamApproved || docUrgentChecked),\n      externalApproved,\n      isUrgent,\n      syncMode,\n      shareLevel,\n      stateHash,\n    },\n  });\n}\n\nreturn targets;"
+      },
+      "id": "6831f92e-d60a-40de-9154-888090997e77",
+      "name": "승인문서_스캔_및_분류1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -464,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst path = require('path');\n\nfunction sanitizePart(val) {\n  return String(val || '')\n    .trim()\n    .replace(/@/g, '_at_')\n    .replace(/\\s+/g, '_')\n    .replace(/[\\\\/:*?\"<>|]/g, '');\n}\n\nfunction stripLeadingDate(stem) {\n  return String(stem || '').replace(/^\\d{4}[-_.]?\\d{2}[-_.]?\\d{2}[_-]+/, '');\n}\n\nfunction buildSharedFileName(rawFileName, senderEmail) {\n  const ext = path.extname(rawFileName);\n  const rawStem = path.basename(rawFileName, ext);\n  const titlePart = sanitizePart(stripLeadingDate(rawStem)) || sanitizePart(rawStem) || '문서';\n  const emailPart = sanitizePart(senderEmail);\n  return emailPart ? `${titlePart}_${emailPart}${ext}` : `${titlePart}${ext}`;\n}\n\nconst aboutUser = $('업로더_계정_조회').first()?.json?.user || {};\nconst senderEmail = String(aboutUser.emailAddress || '').trim();\nconst senderName = String(aboutUser.displayName || '').trim();\n\n// 직전 HTTP 노드가 아니라 실제 문서 분기 노드('If_삭제여부')에서 업로드 대상 항목을 가져옴\nconst docItems = $('If_삭제여부')\n  .all()\n  .filter((item) => item.json?.action === 'UPLOAD_SHARED');\n\nconst tasks = [];\nfor (const item of docItems) {\n  const d = item.json || {};\n  const effectiveEmail = senderEmail || d.providerEmail || '';\n  const uploaderLabel = senderName\n    ? `${senderName} (${effectiveEmail || '-'})`\n    : (effectiveEmail || '-');\n\n  if (d.mdPath && fs.existsSync(d.mdPath)) {\n    const mdUploadName = buildSharedFileName(path.basename(d.mdPath), effectiveEmail);\n    tasks.push({\n      json: {\n        ...d,\n        senderEmail: effectiveEmail,\n        senderName,\n        uploaderEmail: effectiveEmail,\n        uploaderName: senderName,\n        uploaderLabel,\n        uploadTarget: '01_팀공유_AI정리결과',\n        parentFolderName: '01_팀공유_AI정리결과',\n        subFolderName: null,\n        filePathToUpload: d.mdPath,\n        fileNameToUpload: mdUploadName,\n        mimeType: 'text/markdown',\n      },\n    });\n  }\n\n  if (d.originalPath && fs.existsSync(d.originalPath)) {\n    const origUploadName = buildSharedFileName(path.basename(d.originalPath), effectiveEmail);\n\n    tasks.push({\n      json: {\n        ...d,\n        senderEmail: effectiveEmail,\n        senderName,\n        uploaderEmail: effectiveEmail,\n        uploaderName: senderName,\n        uploaderLabel,\n        uploadTarget: '00_팀공유_수집함',\n        parentFolderName: '00_팀공유_수집함',\n        subFolderName: null,\n        filePathToUpload: d.originalPath,\n        fileNameToUpload: origUploadName,\n        mimeType: 'application/octet-stream',\n      },\n    });\n\n    tasks.push({\n      json: {\n        ...d,\n        senderEmail: effectiveEmail,\n        senderName,\n        uploaderEmail: effectiveEmail,\n        uploaderName: senderName,\n        uploaderLabel,\n        uploadTarget: `02_팀공유_주제별자료/${d.topic || '70_기타'}`,\n        parentFolderName: '02_팀공유_주제별자료',\n        subFolderName: d.topic || '70_기타',\n        filePathToUpload: d.originalPath,\n        fileNameToUpload: origUploadName,\n        mimeType: 'application/octet-stream',\n      },\n    });\n\n    if (d.externalApproved) {\n      tasks.push({\n        json: {\n          ...d,\n          senderEmail: effectiveEmail,\n          senderName,\n          uploaderEmail: effectiveEmail,\n          uploaderName: senderName,\n          uploaderLabel,\n          uploadTarget: '03_외부담당자_공유함',\n          parentFolderName: '03_외부담당자_공유함',\n          subFolderName: null,\n          filePathToUpload: d.originalPath,\n          fileNameToUpload: origUploadName,\n          mimeType: 'application/octet-stream',\n        },\n      });\n    }\n  }\n}\n\nreturn tasks;"
+      },
+      "id": "3778ef9f-31c2-44cf-9cc4-12d550e03abd",
+      "name": "업로드_작업_펼치기1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/drive/v3/files",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "=name = '{{ $('업로드_작업_펼치기1').item.json.parentFolderName }}' and 'YOUR_ROOT_FOLDER_ID' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+            },
+            {
+              "name": "fields",
+              "value": "files(id, name)"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "75ec08b9-34fd-4216-9b10-0d7f79f22ec1",
+      "name": "대상폴더_조회1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        368,
+        224
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "eEGflpGjBcp3nwuI",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/drive/v3/files",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "=name = '{{ $('업로드_작업_펼치기1').item.json.subFolderName || '__NONE__' }}' and '{{ $json.files?.[0]?.id || 'root' }}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+            },
+            {
+              "name": "fields",
+              "value": "files(id, name)"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        608,
+        224
+      ],
+      "id": "a8a5f08d-a30d-4251-8ffb-048c5035cc7a",
+      "name": "주제별_하위폴더_조회1",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "eEGflpGjBcp3nwuI",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst path = require('path');\n\nconst tasks = $('업로드_작업_펼치기1').all();\nconst parentResults = $('대상폴더_조회1').all();\nconst subResults = $('주제별_하위폴더_조회1').all();\nconst existingResults = $('기존파일_조회1').all();\nconst outItems = [];\n\n// 파일 형식별 MIME Type\nconst mimeTypes = {\n  '.txt': 'text/plain; charset=UTF-8',\n  '.md': 'text/plain; charset=UTF-8',\n  '.pdf': 'application/pdf',\n  '.png': 'image/png',\n  '.jpg': 'image/jpeg',\n  '.jpeg': 'image/jpeg',\n  '.webp': 'image/webp',\n  '.csv': 'text/csv',\n  '.json': 'application/json',\n  '.html': 'text/html',\n  '.xml': 'application/xml',\n  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',\n  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',\n  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',\n};\n\n// 조회 결과 개수 검증\nif (\n  tasks.length !== parentResults.length ||\n  tasks.length !== subResults.length ||\n  tasks.length !== existingResults.length\n) {\n  throw new Error('업로드 작업과 폴더 조회 결과의 개수가 일치하지 않습니다.');\n}\n\nfor (let i = 0; i < tasks.length; i++) {\n  const task = tasks[i]?.json || {};\n\n  const parentFolderId =\n    parentResults[i]?.json?.files?.[0]?.id || '';\n\n  const subFolderId =\n    subResults[i]?.json?.files?.[0]?.id || '';\n\n  const existingFileId =\n    existingResults[i]?.json?.files?.[0]?.id || '';\n\n  const isUpdate = Boolean(existingFileId);\n\n  // 대상 폴더 검증\n  if (!parentFolderId) {\n    throw new Error(\n      `대상 폴더를 찾을 수 없습니다: ${task.parentFolderName}`\n    );\n  }\n\n  if (task.subFolderName && !subFolderId) {\n    throw new Error(\n      `주제별 하위 폴더를 찾을 수 없습니다: ${task.subFolderName}`\n    );\n  }\n\n  const folderId = task.subFolderName\n    ? subFolderId\n    : parentFolderId;\n\n  const filePath = task.filePathToUpload;\n  const fileName = task.fileNameToUpload;\n\n  if (!filePath || !fs.existsSync(filePath)) {\n    throw new Error(`업로드할 파일이 없습니다: ${filePath}`);\n  }\n\n  const ext = path.extname(fileName).toLowerCase();\n\n  const mimeType =\n    mimeTypes[ext] ||\n    task.mimeType ||\n    'application/octet-stream';\n\n  // UTF-8 문자열 변환 없이 원본 바이트 읽기\n  const fileBuffer = fs.readFileSync(filePath);\n\n  const boundary = `n8nSubbrainBoundary${Date.now()}${i}`;\n\n  // 기존 파일 수정 및 신규 업로드 방식 유지\n  const metadataObj = isUpdate\n    ? { name: fileName }\n    : { name: fileName, parents: [folderId] };\n\n  const metadataJson = JSON.stringify(metadataObj);\n\n  // multipart 요청 헤더\n  const headerBuffer = Buffer.from(\n    `--${boundary}\\r\\n` +\n    `Content-Type: application/json; charset=UTF-8\\r\\n\\r\\n` +\n    `${metadataJson}\\r\\n` +\n    `--${boundary}\\r\\n` +\n    `Content-Type: ${mimeType}\\r\\n\\r\\n`,\n    'utf8'\n  );\n\n  // multipart 요청 종료 구분자\n  const footerBuffer = Buffer.from(\n    `\\r\\n--${boundary}--\\r\\n`,\n    'utf8'\n  );\n\n  // 원본 파일을 손상시키지 않고 결합\n  const multipartBuffer = Buffer.concat([\n    headerBuffer,\n    fileBuffer,\n    footerBuffer,\n  ]);\n\n  const multipartMimeType =\n    `multipart/related; boundary=${boundary}`;\n\n  outItems.push({\n    json: {\n      ...task,\n      targetFolderId: folderId,\n      existingFileId,\n      isUpdate,\n      uploadUrl: isUpdate\n        ? `https://www.googleapis.com/upload/drive/v3/files/${existingFileId}`\n        : 'https://www.googleapis.com/upload/drive/v3/files',\n      httpMethod: isUpdate ? 'PATCH' : 'POST',\n      boundary,\n      mimeType,\n      originalFileSize: fileBuffer.length,\n      multipartBodySize: multipartBuffer.length,\n    },\n    binary: {\n      data: {\n        data: multipartBuffer.toString('base64'),\n        mimeType: multipartMimeType,\n        fileName: 'multipart-body.bin',\n      },\n    },\n    pairedItem: { item: i },\n  });\n}\n\nreturn outItems;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1056,
+        224
+      ],
+      "id": "3cc6b645-1e4b-4a6f-9829-ad477757e0a6",
+      "name": "파일_바이너리_변환1"
+    },
+    {
+      "parameters": {
+        "method": "={{ $json.httpMethod }}",
+        "url": "={{ $json.uploadUrl }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "uploadType",
+              "value": "multipart"
+            },
+            {
+              "name": "fields",
+              "value": "id,name,lastModifyingUser(displayName,emailAddress)"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "=multipart/related; boundary={{ $json.boundary }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {}
+      },
+      "id": "35760980-bcad-45d9-b4f8-3d877bb54650",
+      "name": "GoogleDrive_파일_업로드1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1296,
+        224
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "eEGflpGjBcp3nwuI",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst fs = require('fs');\nconst path = require('path');\n\nconst logDir = '/subbrain/99_처리기록';\nif (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true });\n\nconst nowDate = new Date();\nconst now = nowDate.toISOString();\nconst dateStr = nowDate.toISOString().slice(0, 10);\nconst kstNow = new Date(nowDate.getTime() + 9 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 16);\n\nconst tasks = $('업로드_작업_펼치기1').all();\nconst uploadedItems = $input.all();\nconst outputs = [];\nconst mdDriveIdsMap = new Map();\nconst mdShareLevelMap = new Map();\n\nfor (let i = 0; i < uploadedItems.length; i++) {\n  const task = tasks[i]?.json || {};\n  const driveFile = uploadedItems[i]?.json || {};\n  const modifier = driveFile.lastModifyingUser || {};\n  const uploaderName = task.uploaderName || modifier.displayName || '';\n  const uploaderEmail = task.uploaderEmail || modifier.emailAddress || task.providerEmail || 'unknown';\n  const uploaderLabel = uploaderName ? `${uploaderName} (${uploaderEmail})` : uploaderEmail;\n\n  const safeStem = String(task.sourceFile || task.mdName || '문서')\n    .replace(/\\.[^.]+$/, '')\n    .replace(/\\s+/g, '_')\n    .replace(/[\\\\/:*?\"<>|]/g, '');\n\n  const logFileName = `${dateStr}_${safeStem}_팀공유배포_SUCCESS.csv`;\n  const logPath = path.join(logDir, logFileName);\n  const stateHash = task.stateHash || 'manual-test';\n\n  const csvLine = `${now},\"${task.fileNameToUpload || task.mdName}\",${stateHash},SUCCESS,\"폴더: ${task.uploadTarget} / DriveID: ${driveFile.id || 'unknown'} / 등급: ${task.shareLevel || 'TEAM'} / 업로더: ${uploaderLabel}\"\\n`;\n  if (!fs.existsSync(logPath)) {\n    fs.writeFileSync(logPath, `\\uFEFFtimestamp,filename,state_hash,status,detail\\n${csvLine}`, 'utf8');\n  } else {\n    fs.appendFileSync(logPath, csvLine, 'utf8');\n  }\n\n  if (task.mdPath && driveFile.id) {\n    if (!mdDriveIdsMap.has(task.mdPath)) mdDriveIdsMap.set(task.mdPath, []);\n    mdDriveIdsMap.get(task.mdPath).push({\n      target: task.uploadTarget,\n      fileName: task.fileNameToUpload,\n      driveFileId: driveFile.id,\n      uploaderEmail,\n      stateHash: task.stateHash,\n    });\n    mdShareLevelMap.set(task.mdPath, task.shareLevel || 'TEAM');\n  }\n\n  outputs.push({\n    json: {\n      status: 'SUCCESS',\n      mdPath: task.mdPath || '',\n      uploadTarget: task.uploadTarget,\n      fileName: task.fileNameToUpload,\n      driveFileId: driveFile.id || null,\n      uploaderName,\n      uploaderEmail,\n      uploaderLabel,\n      logFile: logFileName,\n      logPath,\n      isUrgent: Boolean(task.isUrgent),\n      syncMode: task.syncMode || 'SCHEDULED',\n    },\n  });\n}\n\nfor (const [mdPath, entries] of mdDriveIdsMap.entries()) {\n  if (!fs.existsSync(mdPath)) continue;\n  let mdContent = fs.readFileSync(mdPath, 'utf8');\n  const idsJson = JSON.stringify(entries);\n  const metaLine = `shared_drive_files: '${idsJson}'`;\n  const levelLabel = mdShareLevelMap.get(mdPath) === 'TEAM+EXTERNAL' ? '팀 + 외부 담당자 공유 중' : '팀 서브브레인 공유 중';\n\n  if (/^shared_drive_files:.*$/m.test(mdContent)) {\n    mdContent = mdContent.replace(/^shared_drive_files:.*$/m, metaLine);\n  } else if (mdContent.startsWith('---\\n')) {\n    mdContent = mdContent.replace(/^---\\n/, `---\\n${metaLine}\\n`);\n  } else {\n    mdContent = `---\\n${metaLine}\\n---\\n\\n${mdContent}`;\n  }\n\n  if (/^- \\*\\*공유 상태:\\*\\*.*$/m.test(mdContent)) {\n    mdContent = mdContent.replace(/^- \\*\\*공유 상태:\\*\\*.*$/m, `- **공유 상태:** ${levelLabel} (${kstNow} KST 배포 완료)`);\n  }\n\n  fs.writeFileSync(mdPath, mdContent, 'utf8');\n}\n\nreturn outputs;\n"
+      },
+      "id": "bc0aba15-3ac6-401c-84aa-928e73a9c92f",
+      "name": "팀배포_로그기록1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/drive/v3/files",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "name = '99_팀공유_처리기록' and 'YOUR_ROOT_FOLDER_ID' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+            },
+            {
+              "name": "fields",
+              "value": "files(id, name)"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "bfafffca-caf2-4935-b3bb-232119d87ef9",
+      "name": "99_폴더_조회1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1728,
+        224
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "eEGflpGjBcp3nwuI",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const logItems = $('팀배포_로그기록1').all();\nif (!logItems.length) return [];\n\nconst folderId = $('99_폴더_조회1').first()?.json?.files?.[0]?.id || '';\nconst now = new Date();\nconst kstDate = new Date(now.getTime() + 9 * 60 * 60 * 1000);\nconst dateStr = kstDate.toISOString().slice(0, 10);\nconst kstTimeStr = kstDate.toISOString().replace('T', ' ').slice(0, 19) + ' (KST)';\n\nconst hasUrgent = logItems.some((item) => Boolean(item.json?.isUrgent));\nconst modeTag = hasUrgent ? 'URGENT' : 'SCHEDULED';\nconst logFileName = `${dateStr}_팀공유배포_${modeTag}_${Date.now()}.md`;\nconst boundary = `n8nSubbrainLogBoundary${Date.now()}`;\n\nconst lines = [\n  `# 팀 서브브레인 배포 처리기록 (${hasUrgent ? '긴급 공유' : '정기 동기화'})`,\n  `- 실행 시각: ${kstTimeStr}`,\n  `- 동기화 모드: ${modeTag}`,\n  `- 처리 건수: ${logItems.length}건`,\n  ``,\n  `## 상세 내역`,\n];\n\nconst emailItems = [];\nconst seenEmailKeys = new Set();\n\nfor (const item of logItems) {\n  const d = item.json || {};\n  const uploader = d.uploaderName\n    ? `${d.uploaderName} (${d.uploaderEmail || '-'})`\n    : (d.uploaderEmail || '-');\n  const emailKey = `${d.fileName || '-'}|${d.uploadTarget || '-'}`;\n\n  lines.push(\n    `- [${d.syncMode || 'SCHEDULED'}] 파일명: ${d.fileName || '-'} | 대상경로: ${d.uploadTarget || '-'} | 올린 사람: ${uploader} | Drive ID: ${d.driveFileId || '-'} | 상태: ${d.status || 'SUCCESS'}`\n  );\n\n  if (!d.isUrgent) continue;\n  if (seenEmailKeys.has(emailKey)) continue;\n  seenEmailKeys.add(emailKey);\n\n  emailItems.push(\n    `배포 파일명: ${d.fileName || '-'}\\n` +\n    `파일 위치: ${d.uploadTarget || '-'}\\n` +\n    `올린 사람: ${uploader}\\n` +\n    `일시: ${kstTimeStr}`\n  );\n}\n\nconst logContent = lines.join('\\n') + '\\n';\nconst metadataJson = JSON.stringify({\n  name: logFileName,\n  parents: folderId ? [folderId] : [],\n});\n\nconst rawBody =\n  `--${boundary}\\r\\n` +\n  `Content-Type: application/json; charset=UTF-8\\r\\n\\r\\n` +\n  `${metadataJson}\\r\\n` +\n  `--${boundary}\\r\\n` +\n  `Content-Type: text/plain; charset=UTF-8\\r\\n\\r\\n` +\n  `${logContent}\\r\\n` +\n  `--${boundary}--\\r\\n`;\n\nconst emailBody =\n  `[긴급 공유] 팀 서브브레인에 새 자료가 즉시 배포되었습니다.\\n\\n` +\n  emailItems.join('\\n\\n') +\n  `\\n\\n확인: https://drive.google.com/drive/folders/YOUR_ROOT_FOLDER_ID`;\n\nreturn [\n  {\n    json: {\n      logFileName,\n      targetFolderId: folderId,\n      boundary,\n      rawBody,\n      hasUrgent,\n      summaryText: lines.join('\\n'),\n      emailBody,\n    },\n  },\n];"
+      },
+      "id": "c3ee880f-5013-4858-9b97-94a9b606e266",
+      "name": "로그파일_업로드_데이터_생성1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1952,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/upload/drive/v3/files",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "uploadType",
+              "value": "multipart"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "=multipart/related; boundary={{ $json.boundary }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "=multipart/related; boundary={{ $json.boundary }}",
+        "body": "={{ $json.rawBody }}",
+        "options": {}
+      },
+      "id": "7855a413-a224-462e-b52a-1dc7065a6ad5",
+      "name": "99_파일_업로드1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2176,
+        224
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "eEGflpGjBcp3nwuI",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8,12,16,20 * * 1-5"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -736,
+        -16
+      ],
+      "id": "634b0d7d-ee70-4c57-8590-60d9248dff0a",
+      "name": "정기 동기화1"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/1 6-20 * * 1-5"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -736,
+        192
+      ],
+      "id": "451604a3-81ba-4914-b797-074a23c884fb",
+      "name": "긴급 확인1"
+    },
+    {
+      "parameters": {
+        "sendTo": "YOUR@EMAIL.com",
+        "subject": "=[긴급 공유] 팀 서브브레인 새 자료가 즉시 배포되었습니다",
+        "emailType": "text",
+        "message": "={{ $('로그파일_업로드_데이터_생성1').first().json.emailBody }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2608,
+        80
+      ],
+      "id": "46557e6b-e00b-4588-af02-5e1fbd7921b2",
+      "name": "Send a message1",
+      "webhookId": "5010624e-56e9-4a01-8c3b-44e88516a595",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "sMaKfeSUflQMmHKA",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/drive/v3/files",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "=name = '{{ $('업로드_작업_펼치기1').item.json.fileNameToUpload }}' and '{{ $('주제별_하위폴더_조회1').item.json.files?.[0]?.id || $('대상폴더_조회1').item.json.files?.[0]?.id || 'root' }}' in parents and mimeType != 'application/vnd.google-apps.folder' and trashed = false"
+            },
+            {
+              "name": "fields",
+              "value": "files(id, name)"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        848,
+        224
+      ],
+      "id": "6148159c-c8a0-4f99-9c58-44689f8dd93b",
+      "name": "기존파일_조회1",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "eEGflpGjBcp3nwuI",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "16f856fd-9ed3-4219-bbe0-fb4454bc171e",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "DELETE_SHARED",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -272,
+        80
+      ],
+      "id": "0ee543b6-6a89-4483-8e04-800b59993d20",
+      "name": "If_삭제여부"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "19e09d1a-37d2-4ca5-a8ca-d1314bcc97bf",
+              "leftValue": "={{ $('로그파일_업로드_데이터_생성1').first().json.hasUrgent }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2384,
+        224
+      ],
+      "id": "290ae400-c9b1-4486-b950-068fcaf1fd94",
+      "name": "If1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "공유파일_삭제": {
+      "main": [
+        [
+          {
+            "node": "공유삭제_완료_정리",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "업로더_계정_조회": {
+      "main": [
+        [
+          {
+            "node": "업로드_작업_펼치기1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "업로드_작업_펼치기1": {
+      "main": [
+        [
+          {
+            "node": "대상폴더_조회1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "대상폴더_조회1": {
+      "main": [
+        [
+          {
+            "node": "주제별_하위폴더_조회1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "주제별_하위폴더_조회1": {
+      "main": [
+        [
+          {
+            "node": "기존파일_조회1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "파일_바이너리_변환1": {
+      "main": [
+        [
+          {
+            "node": "GoogleDrive_파일_업로드1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GoogleDrive_파일_업로드1": {
+      "main": [
+        [
+          {
+            "node": "팀배포_로그기록1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "팀배포_로그기록1": {
+      "main": [
+        [
+          {
+            "node": "99_폴더_조회1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "99_폴더_조회1": {
+      "main": [
+        [
+          {
+            "node": "로그파일_업로드_데이터_생성1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "로그파일_업로드_데이터_생성1": {
+      "main": [
+        [
+          {
+            "node": "99_파일_업로드1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "정기 동기화1": {
+      "main": [
+        [
+          {
+            "node": "승인문서_스캔_및_분류1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "긴급 확인1": {
+      "main": [
+        [
+          {
+            "node": "승인문서_스캔_및_분류1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "기존파일_조회1": {
+      "main": [
+        [
+          {
+            "node": "파일_바이너리_변환1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "승인문서_스캔_및_분류1": {
+      "main": [
+        [
+          {
+            "node": "If_삭제여부",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If_삭제여부": {
+      "main": [
+        [
+          {
+            "node": "공유파일_삭제",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "업로더_계정_조회",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "99_파일_업로드1": {
+      "main": [
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Send a message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "3104db46-f5c9-405f-8900-e15c0b2fde2c",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "79670c0d1605d722cb23a0c3f161f3a5a5789e60e5064ac7d19ee0549a65f984"
+  },
+  "nodeGroups": [],
+  "id": "eA0swLo73dhbAILD",
+  "tags": []
+}
